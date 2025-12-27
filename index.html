@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Our 21 Dates ❤️</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.1.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.1/firebase-database-compat.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&family=Quicksand:wght@300;500&display=swap" rel="stylesheet">
+
+    <style>
+        :root { --accent: #ff9a9e; }
+
+        body { 
+            font-family: 'Quicksand', sans-serif; 
+            background: linear-gradient(135deg, #fdfcfb 0%, #e2d1c3 100%); 
+            text-align: center; margin: 0; padding: 20px; min-height: 100vh;
+        }
+
+        h1 { font-family: 'Dancing Script', cursive; font-size: 3.5rem; color: #444; margin-top: 20px; }
+
+        .container { 
+            display: flex; flex-wrap: wrap; justify-content: center; 
+            gap: 20px; max-width: 1200px; margin: 40px auto; 
+        }
+
+        .bubble {
+            width: 140px; height: 140px; background: rgba(255, 255, 255, 0.4);
+            backdrop-filter: blur(10px); border-radius: 50%; border: 1px solid white;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            cursor: pointer; transition: 0.3s; animation: float 6s ease-in-out infinite;
+            padding: 10px; font-size: 0.8rem; font-weight: 600; color: #444;
+            overflow: hidden; position: relative; box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        }
+
+        .bubble.completed { border: 3px solid #95e1d3; background: rgba(149, 225, 211, 0.2); animation: none; }
+
+        @keyframes float { 
+            0%, 100% { transform: translateY(0); } 
+            50% { transform: translateY(-15px); } 
+        }
+
+        #modal { 
+            display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); 
+            background: white; padding: 30px; border-radius: 20px; z-index: 1001; width: 85%; max-width: 350px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        #overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; }
+
+        input, textarea { width: 100%; margin: 10px 0; padding: 12px; border-radius: 10px; border: 1px solid #ddd; box-sizing: border-box; font-family: inherit; }
+
+        .btn { background: var(--accent); color: white; border: none; padding: 12px; border-radius: 25px; width: 100%; cursor: pointer; margin-top: 10px; font-weight: 600; }
+
+        .preview-img { width: 100%; height: 100%; object-fit: cover; position: absolute; top: 0; left: 0; opacity: 0.6; z-index: 1; }
+        .bubble span { position: relative; z-index: 2; text-shadow: 0 0 5px white; }
+    </style>
+</head>
+<body>
+
+    <h1>Our Date Jar</h1>
+    <div class="container" id="jar"></div>
+
+    <div id="overlay" onclick="closeModal()"></div>
+    <div id="modal">
+        <h2 id="modalTitle" style="font-family: 'Dancing Script'; margin: 0 0 15px 0;">Date</h2>
+        <label style="font-size: 0.8rem; color: #666;">Pick a date:</label>
+        <input type="date" id="datePicker">
+        <button class="btn" onclick="syncCalendar()">📅 Add to Calendar</button>
+        <hr style="margin: 20px 0; border: 0; border-top: 1px solid #eee;">
+        <textarea id="reviewInput" rows="3" placeholder="How was the date?"></textarea>
+        <input type="file" id="photoInput" accept="image/*">
+        <button class="btn" style="background: #95e1d3;" id="saveBtn">✅ Save Memory</button>
+        <button class="btn" style="background: #eee; color: #444;" onclick="closeModal()">Cancel</button>
+    </div>
+
+    <script>
+        // --- FIREBASE SETUP ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyDBytnLUMfYnux_mfWmAHmmN6E7nCwJR0s",
+            authDomain: "date-jar-21.firebaseapp.com",
+            databaseURL: "https://date-jar-21-default-rtdb.firebaseio.com",
+            projectId: "date-jar-21",
+            storageBucket: "date-jar-21.firebasestorage.app",
+            messagingSenderId: "2186829344",
+            appId: "1:2186829344:web:5dbcf04825556f54dc2645"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // --- CONTENT ---
+        const dates = [
+            "Coastal road walk", "Worli sealink drive + dinner", "Colaba walk + museums", 
+            "Trek", "Breakfast by the bay", "Book shop date", "Running at Promenade", 
+            "Mid-night cycling @ sobo", "SGNP", "Mahavir Nagar", "Play at Prithvi / NCPA", 
+            "Juhu beach frisbee", "Ramashray etc etc", "New cuisine in Powai", "Movie in IMAX/PVR", 
+            "Bowling/Arcade", "Oat picnic and movie :)", "Sport at club/campus", "Game night", 
+            "A crafty date", "Day trip !!!", "Custom Date 1", "Custom Date 2", "Custom Date 3"
+        ];
+
+        let selectedIdx = null;
+        let tempImageBase64 = "";
+
+        const jar = document.getElementById('jar');
+        dates.forEach((name, i) => {
+            const b = document.createElement('div');
+            b.className = 'bubble';
+            b.id = `bubble-${i}`;
+            b.innerHTML = `<span>${name}</span>`;
+            b.onclick = () => openModal(i);
+            jar.appendChild(b);
+        });
+
+        function openModal(i) {
+            selectedIdx = i;
+            document.getElementById('modalTitle').innerText = dates[i];
+            document.getElementById('modal').style.display = 'block';
+            document.getElementById('overlay').style.display = 'block';
+        }
+
+        function closeModal() {
+            document.getElementById('modal').style.display = 'none';
+            document.getElementById('overlay').style.display = 'none';
+            document.getElementById('reviewInput').value = "";
+            document.getElementById('photoInput').value = "";
+        }
+
+        function syncCalendar() {
+            const d = document.getElementById('datePicker').value.replace(/-/g, '');
+            if(!d) return alert("Select a date!");
+            const url = `https://www.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(dates[selectedIdx])}&dates=${d}T180000Z/${d}T210000Z&add=tanvianand7052@gmail.com,aryammanbhatia@gmail.com`;
+            window.open(url, '_blank');
+        }
+
+        document.getElementById('photoInput').onchange = (e) => {
+            const reader = new FileReader();
+            reader.onload = () => { tempImageBase64 = reader.result; };
+            reader.readAsDataURL(e.target.files[0]);
+        };
+
+        document.getElementById('saveBtn').onclick = () => {
+            const rev = document.getElementById('reviewInput').value;
+            db.ref('dates/' + selectedIdx).set({
+                review: rev,
+                photo: tempImageBase64,
+                done: true
+            }).then(() => {
+                closeModal();
+            });
+        };
+
+        // Live Listener
+        db.ref('dates/').on('value', (snap) => {
+            const data = snap.val();
+            if(!data) return;
+            Object.keys(data).forEach(idx => {
+                const item = data[idx];
+                const b = document.getElementById(`bubble-${idx}`);
+                if(item.done) {
+                    b.classList.add('completed');
+                    if(item.photo) {
+                        b.innerHTML = `<img src="${item.photo}" class="preview-img"><span>${dates[idx]}</span>`;
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+</html>
